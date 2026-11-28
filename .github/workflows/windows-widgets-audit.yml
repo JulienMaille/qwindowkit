@@ -1,32 +1,17 @@
-name: Windows Widgets audit
+name: Windows Widgets queued input audit
 on:
   push:
-    branches: [audit/windows-widgets-20261128]
+    branches: [audit/windows-widgets-queued-input]
 permissions:
   contents: read
 jobs:
-  native-messages:
+  native-input:
     runs-on: windows-latest
     timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        borders: ['ON', 'OFF']
-        fix: [caption, nested]
-        include:
-          - fix: caption
-            ref: 42e0e71dceec2011f4b84f8f82182e51f186d199
-          - fix: nested
-            ref: 80564f0121b6197cd8b4af28a1df57018e9bcf00
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          ref: ${{ matrix.ref }}
-          path: product
       - uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
@@ -35,15 +20,14 @@ jobs:
           version: '6.8.1'
           arch: win64_msvc2022_64
           cache: true
-      - name: Build the Windows Widgets probe
+      - name: Build the native probe
         run: |
-          cmake -G Ninja -S tests/manual/windows-widgets-audit -B build -DCMAKE_BUILD_TYPE=Release "-DQWK_AUDIT_SOURCE=$PWD/product" -DQWINDOWKIT_ENABLE_WINDOWS_SYSTEM_BORDERS=${{ matrix.borders }}
+          cmake -G Ninja -S tests/manual/windows-widgets-audit -B build -DCMAKE_BUILD_TYPE=Release "-DQWK_AUDIT_SOURCE=$PWD"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cmake --build build
-      - name: Run the native message scenarios
+      - name: Compare the reported QWidget button masks
         env:
           QT_QPA_PLATFORM: windows
         run: |
-          Get-CimInstance Win32_Processor | Select-Object Name, NumberOfLogicalProcessors
           $env:PATH = "$PWD\build\qwk\out\bin;$env:PATH"
-          & .\build\AuditProbe.exe ${{ matrix.borders }} ${{ matrix.fix }}
+          & .\build\AuditProbe.exe
