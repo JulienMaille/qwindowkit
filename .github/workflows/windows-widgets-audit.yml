@@ -12,6 +12,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: 9269f3b912161dd40d3d1a885bd1773a823a611f
+          path: product
       - uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
@@ -22,7 +27,7 @@ jobs:
           cache: true
       - name: Build the native probe
         run: |
-          cmake -G Ninja -S tests/manual/windows-widgets-audit -B build -DCMAKE_BUILD_TYPE=Release "-DQWK_AUDIT_SOURCE=$PWD"
+          cmake -G Ninja -S tests/manual/windows-widgets-audit -B build -DCMAKE_BUILD_TYPE=Release "-DQWK_AUDIT_SOURCE=$PWD/product"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cmake --build build
       - name: Compare the reported QWidget button masks

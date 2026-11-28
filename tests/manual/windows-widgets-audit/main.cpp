@@ -8,6 +8,7 @@
 #include <windows.h>
 #include <array>
 #include <cstdio>
+#include <cstdlib>
 
 class CaptionButton : public QPushButton {
 public:
@@ -124,10 +125,16 @@ static void compareDelivery(const Transition &transition, bool attached) {
     std::printf("input name=%s agent=%d press=%d/%d/%u release=%d/%d/%u\n", transition.name,
                 attached, button.press.button, button.press.buttons, button.press.calls,
                 button.release.button, button.release.buttons, button.release.calls);
-    if (trace.downCount != 1 || trace.upCount != 1) {
-        std::fprintf(stderr,
-                     "Native dispatch did not deliver exactly one transition for %s (agent %d)\n",
-                     transition.name, attached);
+    if (trace.downCount != 1 || trace.upCount != 1 ||
+        LOWORD(trace.downParameter) != transition.clientFlag || LOWORD(trace.upParameter) != 0 ||
+        HIWORD(trace.downParameter) != transition.xButton ||
+        HIWORD(trace.upParameter) != transition.xButton || button.press.calls != 1 ||
+        button.release.calls != 1 || button.press.button != transition.expectedButton ||
+        button.press.buttons != transition.expectedButton ||
+        button.release.button != transition.expectedButton ||
+        button.release.buttons != Qt::NoButton) {
+        std::fprintf(stderr, "Incorrect transition for %s (agent %d)\n", transition.name, attached);
+        std::exit(1);
     }
 }
 
