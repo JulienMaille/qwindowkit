@@ -1,0 +1,37 @@
+name: Windows Widgets audit
+on:
+  push:
+    branches: [audit/windows-widgets-20261128]
+permissions:
+  contents: read
+jobs:
+  native-messages:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        borders: ['ON', 'OFF']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.1'
+          arch: win64_msvc2022_64
+          cache: true
+      - name: Build the Windows Widgets probe
+        run: |
+          cmake -G Ninja -S tests/manual/windows-widgets-audit -B build -DCMAKE_BUILD_TYPE=Release -DQWINDOWKIT_ENABLE_WINDOWS_SYSTEM_BORDERS=${{ matrix.borders }}
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build build
+      - name: Run the native message scenarios
+        env:
+          QT_QPA_PLATFORM: windows
+        run: |
+          $env:PATH = "$PWD\build\qwk\out\bin;$env:PATH"
+          & .\build\AuditProbe.exe ${{ matrix.borders }}
