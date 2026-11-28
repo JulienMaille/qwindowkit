@@ -197,6 +197,7 @@ HTML_EXTRA_FILES       = \"${_awesome_dir}/doxygen-awesome-darkmode-toggle.js\"
         # Doxygen runs in the source directory.
         get_filename_component(_prefix \"\${CMAKE_INSTALL_PREFIX}\" ABSOLUTE)
         get_filename_component(_dir [==[${FUNC_INSTALL_DIR}]==] ABSOLUTE BASE_DIR \"\${_prefix}\")
+        set(_dir \"\$ENV{DESTDIR}\${_dir}\")
         file(MAKE_DIRECTORY \"\${_dir}\")
 
         set(_content \"@INCLUDE = \\\"${_doxyfile}\\\"\\nOUTPUT_DIRECTORY = \\\"\${_dir}\\\"\\n\")
