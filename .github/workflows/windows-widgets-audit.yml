@@ -16,6 +16,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: f7c2852fd5d31b146bac97485548ee5df12e05d5
+          path: product
       - uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
@@ -24,36 +29,14 @@ jobs:
           version: '6.8.1'
           arch: win64_msvc2022_64
           cache: true
-      - name: Build both variants
+      - name: Build the QWidget ownership correction
         run: |
-          $probe = "tests/manual/windows-widgets-audit"
-          foreach ($variant in @("baseline", "trial")) {
-            if ($variant -eq "trial") {
-              git apply --unidiff-zero "$probe/caption-trial.patch"
-              if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            }
-            cmake -G Ninja -S $probe -B "build-$variant" -DCMAKE_BUILD_TYPE=Release "-DQWK_AUDIT_SOURCE=$PWD" "-DQWINDOWKIT_ENABLE_WINDOWS_SYSTEM_BORDERS=${{ matrix.borders }}"
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            cmake --build "build-$variant"
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          }
-      - name: Compare native hit-test results and timings
+          cmake -G Ninja -S tests/manual/windows-widgets-audit -B build -DCMAKE_BUILD_TYPE=Release "-DQWK_AUDIT_SOURCE=$PWD/product" "-DQWINDOWKIT_ENABLE_WINDOWS_SYSTEM_BORDERS=${{ matrix.borders }}"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build build
+      - name: Verify the title control ownership
         env:
           QT_QPA_PLATFORM: windows
         run: |
-          Get-CimInstance Win32_Processor | Select-Object Name, NumberOfLogicalProcessors
-          $qtPath = $env:PATH
-          $baselineGrid = @()
-          foreach ($variant in @("baseline", "trial", "trial", "baseline")) {
-            $env:PATH = "$PWD\build-$variant\qwk\out\bin;$qtPath"
-            Write-Host "variant=$variant"
-            $result = & ".\build-$variant\AuditProbe.exe"
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            $result | ForEach-Object { Write-Host $_ }
-            $grid = @($result | Where-Object { $_ -like "grid *" })
-            if ($grid.Count -ne 4) { throw "Missing hit-test grids." }
-            if ($baselineGrid.Count -eq 0) { $baselineGrid = $grid }
-            if (($grid -join "`n") -ne ($baselineGrid -join "`n")) {
-              throw "Native hit-test results differ."
-            }
-          }
+          $env:PATH = "$PWD\build\qwk\out\bin;$env:PATH"
+          & .\build\AuditProbe.exe
