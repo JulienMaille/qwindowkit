@@ -8,7 +8,8 @@
 #include "qwindowkit_linux.h"
 
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
-#include <QtGui/qpa/qplatformnativeinterface.h>
+#  include <QtGui/private/qhighdpiscaling_p.h>
+#  include <QtGui/qpa/qplatformnativeinterface.h>
 
 namespace QWK {
     static inline void xdg_toplevel_show_window_menu(struct xdg_toplevel *xdg_toplevel,
@@ -33,6 +34,10 @@ namespace QWK {
 
     void LinuxWaylandContext::virtual_hook(int id, void *data) {
         if (id == ShowSystemMenuHook) {
+            if (!m_windowId || !m_windowHandle) {
+                return;
+            }
+
             auto *waylandApp = qApp->nativeInterface<QNativeInterface::QWaylandApplication>();
             if (!waylandApp) {
                 return;
@@ -49,8 +54,12 @@ namespace QWK {
             if (!toplevel) {
                 return;
             }
-            auto pos = static_cast<const QPoint *>(data);
-            xdg_toplevel_show_window_menu(toplevel, seat, serial, pos->x(), pos->y());
+            const auto globalPos = *static_cast<const QPoint *>(data);
+            // The protocol uses surface coordinates. Qt's scale factor also applies to input
+            // coordinates, independently of the compositor's buffer scale.
+            const auto surfacePos = QHighDpi::toNativeLocalPosition(
+                m_windowHandle->mapFromGlobal(globalPos), m_windowHandle.data());
+            xdg_toplevel_show_window_menu(toplevel, seat, serial, surfacePos.x(), surfacePos.y());
 
             wl_display *d = waylandApp->display();
             if (d) {
