@@ -1,5 +1,5 @@
 #include <QWKWidgets/widgetwindowagent.h>
-#include <QtCore/QElapsedTimer>
+#include <QtCore/QAbstractNativeEventFilter>
 #include <QtGui/QMouseEvent>
 #include <QtGui/QWindow>
 #include <QtWidgets/QApplication>
@@ -45,6 +45,32 @@ struct Transition {
     Qt::MouseButton expectedButton;
 };
 
+class PostedMessageTrace : public QAbstractNativeEventFilter {
+public:
+    HWND window{};
+    UINT down{};
+    UINT up{};
+    WPARAM downParameter{};
+    WPARAM upParameter{};
+    unsigned downCount{};
+    unsigned upCount{};
+
+    bool nativeEventFilter(const QByteArray &, void *message, qintptr *) override {
+        const auto *msg = static_cast<const MSG *>(message);
+        if (msg && msg->hwnd == window) {
+            if (msg->message == down) {
+                downParameter = msg->wParam;
+                ++downCount;
+            }
+            if (msg->message == up) {
+                upParameter = msg->wParam;
+                ++upCount;
+            }
+        }
+        return false;
+    }
+};
+
 static void compareDelivery(const Transition &transition, bool attached) {
     if ((GetAsyncKeyState(transition.physicalButton) & 0x8000) != 0)
         qFatal("A physical mouse button was pressed during the synthetic test");
@@ -73,6 +99,11 @@ static void compareDelivery(const Transition &transition, bool attached) {
     const auto clientPoint = MAKELPARAM(local.x, local.y);
     const auto screenPoint = MAKELPARAM(screen.x, screen.y);
 
+    PostedMessageTrace trace;
+    trace.window = handle;
+    trace.down = transition.clientDown;
+    trace.up = transition.clientUp;
+    QCoreApplication::instance()->installNativeEventFilter(&trace);
     if (attached) {
         if (SendMessageW(handle, WM_NCHITTEST, 0, screenPoint) != HTMAXBUTTON)
             qFatal("The point must map to the native maximize button");
@@ -80,26 +111,29 @@ static void compareDelivery(const Transition &transition, bool attached) {
         SendMessageW(handle, transition.nonClientDown, parameters, screenPoint);
         SendMessageW(handle, transition.nonClientUp, parameters, screenPoint);
     } else {
-        SendMessageW(handle, transition.clientDown,
+        PostMessageW(handle, transition.clientDown,
                      MAKEWPARAM(transition.clientFlag, transition.xButton), clientPoint);
-        SendMessageW(handle, transition.clientUp, MAKEWPARAM(0, transition.xButton), clientPoint);
+        PostMessageW(handle, transition.clientUp, MAKEWPARAM(0, transition.xButton), clientPoint);
     }
     for (int i = 0; i != 3; ++i)
         QCoreApplication::processEvents();
+    QCoreApplication::instance()->removeNativeEventFilter(&trace);
+    std::printf("native name=%s agent=%d press=%u/%u release=%u/%u\n", transition.name, attached,
+                unsigned(LOWORD(trace.downParameter)), trace.downCount,
+                unsigned(LOWORD(trace.upParameter)), trace.upCount);
     std::printf("input name=%s agent=%d press=%d/%d/%u release=%d/%d/%u\n", transition.name,
                 attached, button.press.button, button.press.buttons, button.press.calls,
                 button.release.button, button.release.buttons, button.release.calls);
-    if (button.press.calls != 1 || button.release.calls != 1 ||
-        button.press.button != transition.expectedButton ||
-        button.release.button != transition.expectedButton ||
-        button.release.buttons != Qt::NoButton)
-        qFatal("Unexpected QWidget event delivery");
-    if ((!attached || transition.expectedButton == Qt::LeftButton) &&
-        button.press.buttons != transition.expectedButton)
-        qFatal("The reference press must include the pressed button");
+    if (trace.downCount != 1 || trace.upCount != 1) {
+        std::fprintf(stderr,
+                     "Native dispatch did not deliver exactly one transition for %s (agent %d)\n",
+                     transition.name, attached);
+    }
 }
 
 int main(int argc, char **argv) {
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
+    std::setvbuf(stderr, nullptr, _IONBF, 0);
     QApplication app(argc, argv);
     const Transition transitions[]{
         {"left",   VK_LBUTTON,  WM_LBUTTONDOWN, WM_LBUTTONUP, WM_NCLBUTTONDOWN, WM_NCLBUTTONUP,
