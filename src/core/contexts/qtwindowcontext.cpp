@@ -121,15 +121,11 @@ namespace QWK {
         auto window = m_context->window();
         auto delegate = m_context->delegate();
         auto me = static_cast<const QMouseEvent *>(event);
-        bool fixedSize = m_context->isHostSizeFixed();
 
         QPoint scenePos = getMouseEventScenePos(me);
-        QPoint globalPos = getMouseEventGlobalPos(me);
 
-        bool inTitleBar = m_context->isInTitleBarDraggableArea(scenePos);
-
-        const auto& updateCursorShape{ [&](){
-            if (fixedSize) {
+        const auto &updateCursorShape{[&]() {
+            if (m_context->isHostSizeFixed()) {
                 return;
             }
             const Qt::CursorShape shape = calculateCursorShape(window, scenePos);
@@ -142,7 +138,7 @@ namespace QWK {
                 delegate->setCursorShape(host, shape);
                 m_cursorShapeChanged = true;
             }
-        } };
+        }};
 
         bool handled = false;
 
@@ -151,7 +147,7 @@ namespace QWK {
                 m_windowStatus = WaitingRelease;
                 switch (me->button()) {
                     case Qt::LeftButton: {
-                        if (!fixedSize) {
+                        if (!m_context->isHostSizeFixed()) {
                             Qt::Edges edges = calculateWindowEdges(window, scenePos);
                             if (edges != Qt::Edges()) {
                                 startSystemResize(window, edges);
@@ -160,7 +156,7 @@ namespace QWK {
                                 break;
                             }
                         }
-                        if (inTitleBar) {
+                        if (m_context->isInTitleBarDraggableArea(scenePos)) {
                             // If we call startSystemMove() now but release the mouse without actual
                             // movement, there will be no MouseReleaseEvent, so we defer it when the
                             // mouse is actually moving for the first time
@@ -170,8 +166,8 @@ namespace QWK {
                         break;
                     }
                     case Qt::RightButton: {
-                        if (inTitleBar) {
-                            m_context->showSystemMenu(globalPos);
+                        if (m_context->isInTitleBarDraggableArea(scenePos)) {
+                            m_context->showSystemMenu(getMouseEventGlobalPos(me));
                             m_windowStatus = Idle;
                             handled = true;
                         }
@@ -186,7 +182,7 @@ namespace QWK {
             case QEvent::MouseButtonRelease: {
                 switch (m_windowStatus) {
                     case Idle: {
-                        if (inTitleBar) {
+                        if (m_context->isInTitleBarDraggableArea(scenePos)) {
                             handled = true;
                         }
                         break;
@@ -227,7 +223,9 @@ namespace QWK {
             }
 
             case QEvent::MouseButtonDblClick: {
-                if (me->button() == Qt::LeftButton && inTitleBar && !fixedSize) {
+                if (me->button() == Qt::LeftButton &&
+                    m_context->isInTitleBarDraggableArea(scenePos) &&
+                    !m_context->isHostSizeFixed()) {
                     Qt::WindowFlags windowFlags = delegate->getWindowFlags(host);
                     Qt::WindowStates windowState = delegate->getWindowState(host);
                     if ((windowFlags & Qt::WindowMaximizeButtonHint) &&
