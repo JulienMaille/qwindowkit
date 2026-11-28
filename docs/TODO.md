@@ -1,5 +1,13 @@
 # TODO
 
+## Short title bar drags in the Windows Qt context
+
+**Status:** Reproduced with Qt Widgets 6.8.1 on Windows Server 2025 and `QWINDOWKIT_FORCE_QT_WINDOW_CONTEXT=ON`.
+
+Press the draggable title bar, move the pointer 40 pixels right and 30 pixels down in a single input update, and release immediately. The window remains at its original position with the forced Qt context. The default Win32 context moves the window by (40, 30). If a second update extends the gesture to (80, 60), the forced Qt context moves the window by (40, 30) and the default Win32 context moves it by (80, 60).
+
+The Qt event filter starts the platform move on the first mouse move. The Windows Qt platform plugin posts the native move command at that point, so the initial pointer displacement does not contribute to the move. [Windows input probe](https://github.com/JulienMaille/qwindowkit/actions/runs/46150576666)
+
 ## Wayland: `showSystemMenu()` may be passing the wrong coordinate space
 
 **File:** `src/core/contexts/linuxwaylandcontext.cpp`
