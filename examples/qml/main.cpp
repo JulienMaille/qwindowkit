@@ -3,10 +3,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include <QtCore/qloggingcategory.h>
-#include <QtGui/QGuiApplication>
 #include <QtQml/QQmlApplicationEngine>
 #include <QtQml/QQmlContext>
 #include <QtQuick/QQuickWindow>
+#include <QtWidgets/QApplication>
 
 #include <QWKQuick/qwkquickglobal.h>
 
@@ -43,7 +43,8 @@ int main(int argc, char *argv[]) {
         Qt::HighDpiScaleFactorRoundingPolicy::PassThrough);
 #endif
 
-    QGuiApplication application(argc, argv);
+    // Qt Labs Platform uses Qt Widgets if a native menu is unavailable.
+    QApplication application(argc, argv);
 
     QLoggingCategory::setFilterRules(QStringLiteral("qt.qpa.screen.updates=true"));
 
