@@ -1,10 +1,20 @@
 # TODO
 
+## Application cursor restoration after resize hover
+
+**Status:** Confirmed with Qt 6.10.2 on Linux offscreen in Widgets and Quick.
+
+Set `Qt::CrossCursor` on a resizable window. Send a mouse move to the right resize edge, then to the center. With a QWindowKit agent, the observed sequence is `CrossCursor`, `SizeHorCursor`, and `ArrowCursor`. Without the agent, the explicit cursor remains active. The Qt window event filter calls `restoreCursorShape()` on leaving the resize region. Both delegates implement this call by unsetting the cursor.
+
+Preserve the explicit or inherited cursor state when the resize cursor override ends. Cursor changes made by the application during the override require a defined restoration rule. Native XCB and Wayland sessions require verification because both contexts use this filter.
+
 ## Wayland: `showSystemMenu()` may be passing the wrong coordinate space
 
 **File:** `src/core/contexts/linuxwaylandcontext.cpp`
 **Introduced by:** the Wayland/X11 backend contribution (Wing-summer), needs the original author's eyes.
-**Status:** unverified — reported from code reading only, no Wayland machine was available to test.
+**Status:** The coordinate mismatch was reproduced on the xdg-shell wire at a nonzero Qt window origin. The [coordinate fix](https://github.com/JulienMaille/qwindowkit/pull/10) passed the protocol probe at scale factors 1 and 2. Visual placement on desktop compositors and mixed DPI configurations requires validation.
+
+### Initial report at `a5728ca`
 
 `LinuxWaylandContext::virtual_hook()` forwards the incoming point straight to the
 xdg-shell request:
