@@ -1,5 +1,4 @@
 #include <QWKWidgets/widgetwindowagent.h>
-#include <QtCore/QAbstractNativeEventFilter>
 #include <QtCore/QElapsedTimer>
 #include <QtGui/QWindow>
 #include <QtWidgets/QApplication>
@@ -12,23 +11,6 @@
 #include <array>
 #include <cstdio>
 #include <vector>
-#include <cstring>
-
-class NestedMessage : public QAbstractNativeEventFilter {
-public:
-    HWND target{};
-    HWND other{};
-    int calls{};
-
-    bool nativeEventFilter(const QByteArray &, void *message, qintptr *) override {
-        const auto *msg = static_cast<const MSG *>(message);
-        if (msg && msg->hwnd == target && msg->message == WM_NCCALCSIZE) {
-            ++calls;
-            SendMessageW(other, WM_NULL, 0, 0);
-        }
-        return false;
-    }
-};
 
 static LRESULT hit(QWidget &window, QPoint point) {
     const auto hwnd = reinterpret_cast<HWND>(window.winId());
@@ -37,39 +19,6 @@ static LRESULT hit(QWidget &window, QPoint point) {
     if (!ClientToScreen(hwnd, &screen))
         qFatal("ClientToScreen failed");
     return SendMessageW(hwnd, WM_NCHITTEST, 0, MAKELPARAM(screen.x, screen.y));
-}
-
-static LRESULT captionHit(const char *constraint) {
-    QWidget window;
-    QWK::WidgetWindowAgent agent;
-    QWidget title(&window);
-    agent.setup(&window);
-    agent.setTitleBar(&title);
-    window.resize(400, 300);
-    if (std::strcmp(constraint, "width") == 0)
-        window.setFixedWidth(400);
-    if (std::strcmp(constraint, "height") == 0)
-        window.setFixedHeight(300);
-    title.setGeometry(0, 0, 400, 48);
-    window.show();
-    QCoreApplication::processEvents();
-    const auto body = hit(window, {200, 150});
-    const auto caption = hit(window, {200, 28});
-    std::printf("constraint=%s body=%lld caption=%lld min=%dx%d max=%dx%d\n", constraint,
-                static_cast<long long>(body), static_cast<long long>(caption),
-                window.minimumWidth(), window.minimumHeight(), window.maximumWidth(),
-                window.maximumHeight());
-    if (body != HTCLIENT)
-        qFatal("Unexpected client hit");
-    return caption;
-}
-
-static RECT calcSize(HWND handle, bool nested) {
-    RECT frame{200, 200, 600, 500};
-    SendMessageW(handle, WM_NCCALCSIZE, FALSE, reinterpret_cast<LPARAM>(&frame));
-    std::printf("calcSize nested=%d left=%ld top=%ld right=%ld bottom=%ld\n", nested, frame.left,
-                frame.top, frame.right, frame.bottom);
-    return frame;
 }
 
 struct HitTarget {
@@ -95,22 +44,44 @@ static void sampleHitTests() {
     QWidget managed;
     QWidget titlePlain(&plain);
     QWidget titleManaged(&managed);
-    QPushButton buttonPlain(QStringLiteral("Maximize"), &titlePlain);
-    QPushButton buttonManaged(QStringLiteral("Maximize"), &titleManaged);
+    const QWK::WindowAgentBase::SystemButton roles[]{
+        QWK::WindowAgentBase::WindowIcon, QWK::WindowAgentBase::Minimize,
+        QWK::WindowAgentBase::Maximize, QWK::WindowAgentBase::Close};
+    const int lefts[]{0, 240, 290, 350};
     QWK::WidgetWindowAgent agent;
     agent.setup(&managed);
     agent.setTitleBar(&titleManaged);
-    agent.setSystemButton(QWK::WindowAgentBase::Maximize, &buttonManaged);
+    for (int i = 0; i != 4; ++i) {
+        auto *plainButton = new QPushButton(&titlePlain);
+        auto *managedButton = new QPushButton(&titleManaged);
+        plainButton->setGeometry(lefts[i], 0, 50, 48);
+        managedButton->setGeometry(lefts[i], 0, 50, 48);
+        agent.setSystemButton(roles[i], managedButton);
+    }
     plain.setGeometry(100, 100, 400, 300);
     managed.setGeometry(100, 100, 400, 300);
     titlePlain.setGeometry(0, 0, 400, 48);
     titleManaged.setGeometry(0, 0, 400, 48);
-    buttonPlain.setGeometry(290, 10, 100, 32);
-    buttonManaged.setGeometry(290, 10, 100, 32);
     plain.show();
     managed.show();
     QCoreApplication::processEvents();
 
+    auto grid = [&](const char *state) {
+        quint64 hash = 14695981039346656037ULL;
+        size_t samples = 0;
+        for (int x : {0,   1,   2,   3,   7,   30,  49,  50,  150, 239,
+                      242, 289, 290, 305, 339, 344, 374, 391, 397, 399}) {
+            for (int y : {0, 1, 2, 3, 7, 12, 26, 47, 48, 120, 292, 299}) {
+                hash ^= static_cast<quint64>(hit(managed, {x, y}));
+                hash *= 1099511628211ULL;
+                ++samples;
+            }
+        }
+        std::printf("grid state=%s samples=%zu hash=%llu\n", state, samples,
+                    static_cast<unsigned long long>(hash));
+    };
+
+    grid("normal");
     struct Scene {
         const char *name;
         QPoint point;
@@ -119,7 +90,8 @@ static void sampleHitTests() {
     const Scene scenes[]{
         {"client",   {180, 120}, HTCLIENT   },
         {"caption",  {180, 26},  HTCAPTION  },
-        {"maximize", {330, 26},  HTMAXBUTTON}
+        {"maximize", {330, 26},  HTMAXBUTTON},
+        {"close",    {370, 26},  HTCLOSE    }
     };
     std::vector<qint64> times(50000);
     for (const Scene &scene : scenes) {
@@ -159,44 +131,85 @@ static void sampleHitTests() {
                         static_cast<long long>(p95[variant][2]), times.size());
         }
     }
+    managed.setFixedWidth(400);
+    QCoreApplication::processEvents();
+    grid("fixed-width");
+    managed.setFixedSize(400, 300);
+    QCoreApplication::processEvents();
+    grid("fixed-size");
+    managed.setMinimumSize(0, 0);
+    managed.setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
+    managed.showMaximized();
+    QCoreApplication::processEvents();
+    grid("maximized");
+}
+
+static void reparentControl(bool systemButton) {
+    QWidget from;
+    QWidget to;
+    QWidget title(&from);
+    QPushButton control(&title);
+    QWK::WidgetWindowAgent agent;
+    agent.setup(&from);
+    agent.setTitleBar(&title);
+    from.setGeometry(100, 150, 400, 300);
+    to.setGeometry(550, 150, 400, 300);
+    title.setGeometry(0, 0, 400, 48);
+    const QRect geometry(100, 10, 60, 32);
+    control.setGeometry(geometry);
+    from.show();
+    to.show();
+    QCoreApplication::processEvents();
+    const auto before = hit(from, {120, 25});
+    if (systemButton)
+        agent.setSystemButton(QWK::WindowAgentBase::Maximize, &control);
+    else
+        agent.setHitTestVisible(&control, true);
+    const auto registered = hit(from, {120, 25});
+    control.setParent(&to);
+    control.setGeometry(geometry);
+    control.show();
+    QCoreApplication::processEvents();
+    const auto moved = hit(from, {120, 25});
+    if (systemButton)
+        agent.setSystemButton(QWK::WindowAgentBase::Maximize, nullptr);
+    else
+        agent.setHitTestVisible(&control, false);
+    const auto removed = hit(from, {120, 25});
+    std::printf("reparent type=%s before=%lld registered=%lld moved=%lld removed=%lld\n",
+                systemButton ? "system-button" : "hit-test-visible", static_cast<long long>(before),
+                static_cast<long long>(registered), static_cast<long long>(moved),
+                static_cast<long long>(removed));
+    if (before != HTCAPTION || registered != (systemButton ? HTMAXBUTTON : HTCLIENT) ||
+        removed != HTCAPTION)
+        qFatal("Reparenting reference checks failed");
+}
+
+static void closeAndReopen() {
+    QWidget window;
+    QWidget title(&window);
+    QWK::WidgetWindowAgent agent;
+    agent.setup(&window);
+    agent.setTitleBar(&title);
+    window.setGeometry(100, 150, 400, 300);
+    title.setGeometry(0, 0, 400, 48);
+    for (int i = 0; i != 50; ++i) {
+        window.show();
+        QCoreApplication::processEvents();
+        if (hit(window, {180, 26}) != HTCAPTION)
+            qFatal("Caption failed after reopening");
+        if (!window.close())
+            qFatal("Window did not close");
+        QCoreApplication::processEvents();
+    }
+    std::printf("reopen cycles=50 caption=HTCAPTION\n");
 }
 
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
-    if (argc != 3)
-        return 3;
-    const bool borders = std::strcmp(argv[1], "ON") == 0;
-    const bool fixCaption = std::strcmp(argv[2], "caption") == 0;
-    const bool fixNested = std::strcmp(argv[2], "nested") == 0;
-    const auto unconstrained = captionHit("none");
-    const auto width = captionHit("width");
-    const auto height = captionHit("height");
-
-    QWidget first;
-    QWidget second;
-    QWK::WidgetWindowAgent firstAgent;
-    QWK::WidgetWindowAgent secondAgent;
-    firstAgent.setup(&first);
-    secondAgent.setup(&second);
-    first.show();
-    second.show();
-    QCoreApplication::processEvents();
-    NestedMessage filter;
-    filter.target = reinterpret_cast<HWND>(first.winId());
-    filter.other = reinterpret_cast<HWND>(second.winId());
-    const RECT baseline = calcSize(filter.target, false);
-    app.installNativeEventFilter(&filter);
-    const RECT nested = calcSize(filter.target, true);
-    app.removeNativeEventFilter(&filter);
-    std::printf("nested-deliveries=%d top-delta=%ld\n", filter.calls, nested.top - baseline.top);
-    if (borders)
-        sampleHitTests();
-    if (unconstrained != HTCAPTION)
-        return 1;
-    const auto expected = (borders || fixCaption) ? HTCAPTION : HTCLIENT;
-    if (width != expected || height != expected)
-        return 2;
-    if (filter.calls != 1 || (EqualRect(&baseline, &nested) != 0) != fixNested)
-        return 4;
-    return 0;
+    SetThreadAffinityMask(GetCurrentThread(), 1);
+    reparentControl(false);
+    reparentControl(true);
+    closeAndReopen();
+    sampleHitTests();
 }

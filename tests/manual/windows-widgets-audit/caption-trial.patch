@@ -1,0 +1,92 @@
+diff --git a/src/core/contexts/win32windowcontext.cpp b/src/core/contexts/win32windowcontext.cpp
+index ebaa63d..d92cb28 100644
+--- a/src/core/contexts/win32windowcontext.cpp
++++ b/src/core/contexts/win32windowcontext.cpp
+@@ -1817,2 +1816,0 @@ namespace QWK {
+-                int frameSize = getResizeBorderThickness(hWnd);
+-
+@@ -1822,5 +1819,0 @@ namespace QWK {
+-                bool isInLeftBorder = nativeLocalPos.x <= frameSize;
+-                bool isInTopBorder = nativeLocalPos.y <= frameSize;
+-                bool isInRightBorder = nativeLocalPos.x > clientWidth - frameSize;
+-                bool isInBottomBorder = nativeLocalPos.y > clientHeight - frameSize;
+-                bool isInTitleBar = isInTitleBarDraggableArea(qtScenePos);
+@@ -1839,29 +1832,17 @@ namespace QWK {
+-                    if (isWindowNoState(hWnd)) {
+-                        static constexpr const quint8 kBorderSize = 2;
+-                        bool isTop = nativeLocalPos.y <= kBorderSize;
+-                        bool isLeft = nativeLocalPos.x <= kBorderSize;
+-                        bool isRight = nativeLocalPos.x > clientWidth - kBorderSize;
+-                        if (isTop || isLeft || isRight) {
+-                            if (isFixedSize || dontOverrideCursor) {
+-                                // The user doesn't want the window to be resized, so we tell
+-                                // Windows we are in the client area so that the controls beneath
+-                                // the mouse cursor can still be hovered or clicked.
+-                                *result = isInTitleBar ? HTCAPTION : HTCLIENT;
+-                            } else {
+-                                if (isTop) {
+-                                    if (isLeft) {
+-                                        if (isFixedWidth) {
+-                                            *result = HTTOP;
+-                                        } else if (isFixedHeight) {
+-                                            *result = HTLEFT;
+-                                        } else {
+-                                            *result = HTTOPLEFT;
+-                                        }
+-                                    } else if (isRight) {
+-                                        if (isFixedWidth) {
+-                                            *result = HTTOP;
+-                                        } else if (isFixedHeight) {
+-                                            *result = HTRIGHT;
+-                                        } else {
+-                                            *result = HTTOPRIGHT;
+-                                        }
++                    static constexpr const quint8 kBorderSize = 2;
++                    bool isTop = nativeLocalPos.y <= kBorderSize;
++                    bool isLeft = nativeLocalPos.x <= kBorderSize;
++                    bool isRight = nativeLocalPos.x > clientWidth - kBorderSize;
++                    if ((isTop || isLeft || isRight) && isWindowNoState(hWnd)) {
++                        if (isFixedSize || dontOverrideCursor) {
++                            // The user doesn't want the window to be resized, so we tell
++                            // Windows we are in the client area so that the controls beneath
++                            // the mouse cursor can still be hovered or clicked.
++                            *result = HTCLIENT;
++                        } else {
++                            if (isTop) {
++                                if (isLeft) {
++                                    if (isFixedWidth) {
++                                        *result = HTTOP;
++                                    } else if (isFixedHeight) {
++                                        *result = HTLEFT;
+@@ -1869 +1850 @@ namespace QWK {
+-                                        *result = isFixedHeight ? HTBORDER : HTTOP;
++                                        *result = HTTOPLEFT;
+@@ -1871 +1852 @@ namespace QWK {
+-                                } else {
++                                } else if (isRight) {
+@@ -1873 +1854,3 @@ namespace QWK {
+-                                        *result = HTBORDER;
++                                        *result = HTTOP;
++                                    } else if (isFixedHeight) {
++                                        *result = HTRIGHT;
+@@ -1875 +1858 @@ namespace QWK {
+-                                        *result = isLeft ? HTLEFT : HTRIGHT;
++                                        *result = HTTOPRIGHT;
+@@ -1876,0 +1860,8 @@ namespace QWK {
++                                } else {
++                                    *result = isFixedHeight ? HTBORDER : HTTOP;
++                                }
++                            } else {
++                                if (isFixedWidth) {
++                                    *result = HTBORDER;
++                                } else {
++                                    *result = isLeft ? HTLEFT : HTRIGHT;
+@@ -1913,0 +1905,8 @@ namespace QWK {
++
++                int frameSize = getResizeBorderThickness(hWnd);
++                bool isInLeftBorder = nativeLocalPos.x <= frameSize;
++                bool isInTopBorder = nativeLocalPos.y <= frameSize;
++                bool isInRightBorder = nativeLocalPos.x > clientWidth - frameSize;
++                bool isInBottomBorder = nativeLocalPos.y > clientHeight - frameSize;
++                bool isInTitleBar = isInTitleBarDraggableArea(qtScenePos);
++
