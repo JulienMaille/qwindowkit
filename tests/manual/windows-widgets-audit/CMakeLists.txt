@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.19)
 project(QWKWindowsWidgetsAudit LANGUAGES CXX)
 find_package(Qt6 REQUIRED COMPONENTS Widgets)
-add_subdirectory(../../.. qwk)
+add_subdirectory("${QWK_AUDIT_SOURCE}" qwk)
 add_executable(AuditProbe main.cpp)
 target_compile_features(AuditProbe PRIVATE cxx_std_17)
 target_link_libraries(AuditProbe PRIVATE QWKWidgets Qt6::Widgets user32)

@@ -163,7 +163,11 @@ static void sampleHitTests() {
 
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
-    const bool borders = argc == 2 && std::strcmp(argv[1], "ON") == 0;
+    if (argc != 3)
+        return 3;
+    const bool borders = std::strcmp(argv[1], "ON") == 0;
+    const bool fixCaption = std::strcmp(argv[2], "caption") == 0;
+    const bool fixNested = std::strcmp(argv[2], "nested") == 0;
     const auto unconstrained = captionHit("none");
     const auto width = captionHit("width");
     const auto height = captionHit("height");
@@ -189,8 +193,10 @@ int main(int argc, char **argv) {
         sampleHitTests();
     if (unconstrained != HTCAPTION)
         return 1;
-    const auto expected = borders ? HTCAPTION : HTCLIENT;
+    const auto expected = (borders || fixCaption) ? HTCAPTION : HTCLIENT;
     if (width != expected || height != expected)
         return 2;
+    if (filter.calls != 1 || (EqualRect(&baseline, &nested) != 0) != fixNested)
+        return 4;
     return 0;
 }
